@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from sys_stat_widgets.events import Column, Kind, State
 from sys_stat_widgets.ui import theme as themes
-from sys_stat_widgets.ui.designs.base import Box, Circle, Drawing, OpenIn, Shape, Spot, Text, baseline, shortened
+from sys_stat_widgets.ui.designs.base import Box, Circle, Drawing, OpenIn, Rows, Shape, Spot, Text, baseline, shortened
 from sys_stat_widgets.ui.tables import LEFT, LINE, SIZE, TOP
 
 if TYPE_CHECKING:
@@ -35,6 +35,7 @@ _SMALL_LINE = _SMALL * 1.45
 _NAME = LINE + 4
 _EVENT, _MORE = LINE + 4, _SMALL_LINE + 4
 _OVER = 6  # how far the mark of a row under the pointer goes beyond its text
+_BUTTON_OVER = 3  # around the text of a button in such a row: there is little space where it is narrow
 
 NAMES = {Kind.GOOGLE: "Google Calendar", Kind.OUTLOOK: "Outlook"}
 NOTES = {
@@ -77,8 +78,13 @@ def draw_months(
     columns: tuple[Column, ...],
     room: tuple[float, float],
     under_pointer: Spot | None = None,
+    rows: int = 0,
+    least: float = 0,
 ) -> Drawing:
-    """``month`` with the one before and the one after, and the events of ``day`` if there are calendars to show."""
+    """``month`` with the one before and the one after, and the events of ``day`` if there are calendars to show.
+    ``rows`` is how many events of each calendar the user asked to see; 0: the usual few.
+    ``least`` is a height not to go below, where there is room for it.
+    """
     across, down = _arrange(columns, room)
     width = across * (_WIDTH + _ACROSS) - _ACROSS
     height = down * (_HEIGHT + _DOWN) - _DOWN
@@ -88,9 +94,20 @@ def draw_months(
         at = LEFT + i % across * (_WIDTH + _ACROSS), TOP + i // across * (_HEIGHT + _DOWN)
         arrows = i == 0, i == across - 1
         _draw_month(page, month.move(i - count // 2), today, day if columns else None, columns, at, arrows)
+    beside = across > 1
+    limit = fits = _limit(beside)
+
+    def total_height(limit: int) -> float:
+        return TOP + height + _events_height(columns, beside, limit) + TOP
+
+    # The tallest that is not drawn smaller than with the usual few.
+    tallest = room[1] / min(1, room[0] / (width + 2 * LEFT), room[1] / total_height(limit))
     if columns:
-        _draw_events(page, day, columns, TOP + height + _ABOVE, width, across > 1)
-    total = TOP + height + _events_height(columns, across > 1) + TOP
+        most = max(c.most for c in columns)
+        fits = max((n for n in range(limit, most + 1) if total_height(n) <= tallest), default=limit)
+        limit = max(limit, min(rows, fits))
+        _draw_events(page, day, columns, TOP + height + _ABOVE, width, beside, limit, fits)
+    total = max(total_height(limit), min(least, tallest))
     return Drawing(width + 2 * LEFT, total, tuple(page.shapes), tuple(page.spots))
 
 
@@ -99,7 +116,8 @@ def _arrange(columns: tuple[Column, ...], room: tuple[float, float]) -> tuple[in
 
     def scale(across: int, down: int) -> float:
         width = across * (_WIDTH + _ACROSS) - _ACROSS + 2 * LEFT
-        height = down * (_HEIGHT + _DOWN) - _DOWN + _events_height(columns, across > 1) + 2 * TOP
+        events = _events_height(columns, across > 1, _limit(across > 1))
+        height = down * (_HEIGHT + _DOWN) - _DOWN + events + 2 * TOP
         return min(room[0] / width, room[1] / height)
 
     ways = ((3, 1), (1, 3), (1, 1))
@@ -151,15 +169,14 @@ def _draw_month(
 
 
 def _limit(beside: bool) -> int:
-    """Events shown of one calendar."""
+    """Events shown of one calendar, unless more are asked for."""
     return 4 if beside else 3
 
 
-def _events_height(columns: tuple[Column, ...], beside: bool) -> float:
+def _events_height(columns: tuple[Column, ...], beside: bool, limit: int) -> float:
     """The same for every day, so that nothing moves on the way to one."""
     if not columns:
         return 0
-    limit = _limit(beside)
     heights = [
         _NAME
         + (LINE if c.late and not beside else 0)  # which has a line of its own there
@@ -170,23 +187,44 @@ def _events_height(columns: tuple[Column, ...], beside: bool) -> float:
     return _ABOVE + max(_LEAST, 1 + _ABOVE + LINE + 6 + lists)
 
 
-def _draw_events(page: _Page, day: date, columns: tuple[Column, ...], y: float, width: float, beside: bool) -> None:
+def _draw_events(
+    page: _Page,
+    day: date,
+    columns: tuple[Column, ...],
+    y: float,
+    width: float,
+    beside: bool,
+    limit: int,
+    fits: int,
+) -> None:
     title = f"{calendar.day_name[day.weekday()]}, {calendar.month_name[day.month]} {day.day}"
     page.add(
         Box(LEFT, y, width, 1, "track"), Text(LEFT, baseline(y + 1 + _ABOVE, LINE, SIZE), title, size=SIZE, weight=600)
     )
     y += 1 + _ABOVE + LINE + 6
+    needed = max(len(c.on(day)) for c in columns)
+    more = None  # the button for more rows, if more fit
+    if fits > limit:
+        more = "Show all" if needed <= fits else "Show more", Rows(needed)
     if beside:
         wide = (width - _BETWEEN * (len(columns) - 1)) / len(columns)
         for i, column in enumerate(columns):
-            _draw_column(page, day, column, LEFT + i * (wide + _BETWEEN), y, wide, _limit(beside))
+            _draw_column(page, day, column, LEFT + i * (wide + _BETWEEN), y, wide, limit, more)
     else:
         for column in columns:
-            y = _draw_column(page, day, column, LEFT, y, width, _limit(beside), narrow=True) + _ABOVE
+            y = _draw_column(page, day, column, LEFT, y, width, limit, more, narrow=True) + _ABOVE
 
 
 def _draw_column(
-    page: _Page, day: date, column: Column, x: float, y: float, width: float, limit: int, narrow: bool = False
+    page: _Page,
+    day: date,
+    column: Column,
+    x: float,
+    y: float,
+    width: float,
+    limit: int,
+    more: tuple[str, Rows] | None,
+    narrow: bool = False,
 ) -> float:
     """One calendar's events. Gives where they end."""
     kind, name = column.kind, NAMES[column.kind]
@@ -227,9 +265,20 @@ def _draw_column(
         page.add(Text(x + times + 8, base, shortened(event.title, room, SIZE), size=SIZE))
         y += _EVENT
     if len(found) > limit:
-        more = f"{len(found) - limit} more in {name}"
-        page.spot(x - _OVER, y, width + 2 * _OVER, _MORE, action)
-        page.add(Text(x, baseline(y + 2, _SMALL_LINE, _SMALL), more, "dim", _SMALL))
+        base = baseline(y + 2, _SMALL_LINE, _SMALL)
+        right = x + width + _OVER  # of the row that opens the app
+        text = f"{len(found) - limit} more in {name}"
+        if more:
+            label, rows = more
+            end = right - _BUTTON_OVER
+            left = end - themes.text_width(label, _SMALL) - _BUTTON_OVER
+            page.spot(left, y, right - left, _MORE, rows)
+            page.add(Text(end, base, label, size=_SMALL, align="right"))
+            right = left
+            if narrow:
+                text = shortened(text, right - x, _SMALL)
+        page.spot(x - _OVER, y, right - x + _OVER, _MORE, action)
+        page.add(Text(x, base, text, "dim", _SMALL))
         y += _MORE
     elif not found:
         if column.covers(day):

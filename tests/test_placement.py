@@ -235,6 +235,29 @@ SCALED = Display("scaled", Rect(-1707, -300, 1707, 960), Rect(-1707, -300, 1707,
 GAP = placement.GROUP_GAP
 
 
+@pytest.mark.parametrize(("y", "above"), [(100, False), (460, False), (1067, False), (1068, True), (1800, True)])
+def test_flyout_on_the_roomier_side_does_not_change_sides_with_its_height(y, above):
+    work = Rect(0, 0, 3840, 2200)
+    strip = Rect(30, y, 700, 64)  # as much room above as below at 1068
+    toolbar = placement.place_toolbar(strip, 200, 30, work, False)
+    for height in (300, 900):
+        r = placement.place_flyout(strip, 700, height, toolbar, work, False, strip=strip)
+        assert (r.bottom <= strip.y) == above
+        assert not r.overlaps(strip)
+
+
+def test_flyout_keeps_the_gap_it_was_given():
+    work = Rect(0, 0, 1600, 860)
+    strip = Rect(1536, 0, 64, 542)
+    gadget = Rect(1536, 450, 64, 80)
+    toolbar = placement.place_toolbar(strip, 30, 200, work, True)
+    gap = placement.flyout_gap(gadget, 700, 200, toolbar, work, True)
+    small = placement.place_flyout(gadget, 700, 200, toolbar, work, True, gap=gap)
+    large = placement.place_flyout(gadget, 700, 800, toolbar, work, True, gap=gap)
+    assert (small.x, small.right) == (large.x, large.right)
+    assert large.bottom <= work.bottom
+
+
 def group(edge, length, align=START, along=0.5, thick=64, count=1):
     """With gadgets that are all equally long."""
 

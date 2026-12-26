@@ -14,7 +14,7 @@ from sys_stat_widgets.events import CalendarEvent, Column, Events, Kind, State, 
 from sys_stat_widgets.month import Month
 from sys_stat_widgets.placement import Display, Rect
 from sys_stat_widgets.service import CalendarService, Pace
-from sys_stat_widgets.ui.designs.base import Box, Circle, OpenIn, Text
+from sys_stat_widgets.ui.designs.base import Box, Circle, OpenIn, Rows, Text
 from sys_stat_widgets.ui.months import draw_months, shortened
 from sys_stat_widgets.ui.tables import TOP
 from tests.test_sliver import NOW
@@ -226,6 +226,211 @@ def test_event_opens_its_day_in_its_own_calendar(qtbot):
     assert desk.days == [TODAY, date(2026, 12, 9)]
     desk.controller.close()
     desk.calendar.close()
+
+
+# --- all events of a day ----------------------------------------------------------------------
+
+
+def busy(count, kind=Kind.GOOGLE):
+    return column(*(event(f"{kind[0]}{i}") for i in range(count)), kind=kind)
+
+
+def listed(drawing):
+    return [t for t in texts(drawing) if t[0] in "go" and t[1:].isdigit()]
+
+
+def buttons(drawing):
+    return [s for s in drawing.spots if isinstance(s.action, Rows)]
+
+
+def expanded(*columns, rows=100, room=ANYWHERE, day=TODAY):
+    return draw_months(MONTH, TODAY, day, columns, room, rows=rows)
+
+
+def test_show_all_lists_every_event_and_makes_the_drawing_taller():
+    columns = (busy(12),)
+    before = draw(*columns)
+    assert [s.action for s in buttons(before)] == [Rows(12)]
+    assert "Show all" in texts(before)
+    after = expanded(*columns, rows=12)
+    assert listed(after) == [f"g{i}" for i in range(12)]
+    assert after.height > before.height
+    assert after.width == before.width
+    assert not buttons(after)
+    assert not any("more in" in t for t in texts(after))
+
+
+def test_two_calendars_expand_together():
+    columns = busy(7), busy(9, Kind.OUTLOOK)
+    assert [s.action for s in buttons(draw(*columns))] == [Rows(9), Rows(9)]
+    assert len(listed(expanded(*columns, rows=9))) == 16
+
+
+@pytest.mark.parametrize("room", [ANYWHERE, (float("inf"), float("inf"))])
+def test_no_button_for_four_events(room):
+    assert not buttons(draw(busy(4), room=room))
+
+
+def test_no_button_without_room():
+    usual = draw(busy(12))
+    tight = (usual.width, usual.height)
+    d = expanded(busy(12), room=tight)
+    assert not buttons(draw(busy(12), room=tight))
+    assert (d.height, len(listed(d))) == (usual.height, 4)
+    assert "8 more in Google Calendar" in texts(d)
+
+
+def test_as_many_events_as_there_is_room_for():
+    usual = draw(busy(50))
+    room = (1000, usual.height + 100)
+    before = draw(busy(50), room=room)
+    assert "Show more" in texts(before)
+    after = expanded(busy(50), room=room)
+    assert 4 < len(listed(after)) < 50
+    assert usual.height < after.height <= room[1]
+    assert f"{50 - len(listed(after))} more in Google Calendar" in texts(after)
+    assert not buttons(after)
+
+
+def test_expanding_does_not_scale_the_drawing_down():
+    usual = draw(busy(50))
+    room = (usual.width / 2, 1000)  # which scales it by the width
+
+    def scale(d):
+        return min(1, room[0] / d.width, room[1] / d.height)
+
+    after = expanded(busy(50), room=room)
+    assert after.height > draw(busy(50), room=room).height
+    assert scale(after) == scale(draw(busy(50), room=room))
+
+
+def test_expanded_size_is_the_same_for_every_day():
+    columns = column(*(event("x") for _ in range(9)), event("y", date(2026, 12, 9)))
+    assert len({expanded(columns, day=date(2026, 12, d)).height for d in (1, 9, 24)}) == 1
+
+
+@pytest.mark.parametrize(("count", "label"), [(16, "Show all"), (200, "Show more")])
+def test_button_and_text_fit_in_a_narrow_row(monkeypatch, count, label):
+    # About as wide as with Windows' fonts, which tests do not have.
+    monkeypatch.setattr("sys_stat_widgets.ui.theme.text_width", lambda text, size, *_: len(text) * size * 0.48)
+    d = draw(busy(count), room=(230, 1300))
+    (button,) = buttons(d)
+    row = next(s for s in d.spots if isinstance(s.action, OpenIn) and s.y == button.y)
+    assert row.x + row.width <= button.x
+    assert button.x + button.width <= d.width
+    more = next(s for s in d.shapes if isinstance(s, Text) and "more in" in s.text)
+    assert more.text == f"{count - 3} more in Google Calendar"
+    assert more.x + more.width <= button.x
+    assert label in texts(d)
+
+
+def open_calendar(desk, count=12, **config):  # noqa: F811
+    for kind in Kind:
+        desk.calendar.connect_source(kind, Source(), QUICK)
+        desk.calendar.feeds[kind]._events = column(*(event(f"e{i}") for i in range(count)), kind=kind).events
+    desk.calendar._find_outlooks = lambda: CLASSIC
+    desk.start(**config)
+    desk.controller.show_flyout(GadgetId.CALENDAR)
+    return desk.controller.flyout
+
+
+def press(qtbot, flyout, spot, along=0.5):
+    """Clicks ``spot``, ``along`` of the way from its left to its right. Gives where the pointer is on the desktop."""
+    x = spot.x + min(spot.width * along, spot.width - 1)
+    at = QPoint(round(x * flyout.scale), round((spot.y + spot.height / 2) * flyout.scale))
+    pointer = flyout.mapToGlobal(at)
+    qtbot.mouseClick(flyout, Qt.MouseButton.LeftButton, pos=at)
+    return pointer
+
+
+CALENDAR_LAST = (*(g for g in GadgetId if g is not GadgetId.CALENDAR), GadgetId.CALENDAR)
+
+
+@pytest.mark.parametrize("along", [0.5, 1], ids=["center", "right-end"])
+@pytest.mark.parametrize("order", [tuple(GadgetId)[:7], CALENDAR_LAST[-8:]], ids=["calendar-early", "calendar-last"])
+@pytest.mark.parametrize("size", [(2560, 1440), (1366, 728), (800, 560)])
+@pytest.mark.parametrize("align", [Align.START, Align.END])
+@pytest.mark.parametrize("edge", Edge)
+def test_expanded_pop_up_stays_on_the_display(desk, qtbot, edge, align, size, order, along):  # noqa: F811
+    area = Rect(0, 0, *size)
+    desk.displays = [Display("one", area, area, True)]
+    flyout = open_calendar(desk, 40, edge=edge, align=align, x=30, y=size[1] - 100, order=order)
+    before = flyout.geometry()
+    pointer = press(qtbot, flyout, buttons(flyout.drawing)[-1], along)  # the one nearest the right edge
+    g = flyout.geometry()
+    assert g.height() > before.height()
+    if edge in (Edge.LEFT, Edge.RIGHT):
+        assert g.x() == before.x()  # not sideways to where the toolbar is
+    assert (g.x() >= 0, g.y() >= 0) == (True, True)
+    assert g.x() + g.width() <= size[0]
+    assert g.y() + g.height() <= size[1]
+    assert g.contains(pointer)  # or it would close
+    if edge is not Edge.FLOAT:
+        assert not g.intersects(desk.strip.geometry())
+
+
+@pytest.mark.parametrize("along", [0.5, 1], ids=["center", "right-end"])
+@pytest.mark.parametrize("y", [0, 300, 460, 700, 1000, 1300])
+@pytest.mark.parametrize("size", [(3840, 2100), (2560, 1400)])
+def test_pop_up_of_a_flat_strip_grows_on_the_side_it_opened(desk, qtbot, size, y, along):  # noqa: F811
+    area = Rect(0, 0, *size)
+    desk.displays = [Display("one", area, area, True)]
+    flyout = open_calendar(desk, 40, edge=Edge.FLOAT, flat=True, x=30, y=y)
+    strip = desk.strip.geometry()
+    above = flyout.geometry().bottom() < strip.top()
+    pointer = press(qtbot, flyout, buttons(flyout.drawing)[0], along)
+    g = flyout.geometry()
+    assert (g.bottom() < strip.top()) == above
+    assert g.contains(pointer)
+    assert not g.intersects(strip)
+    assert area.y <= g.y() and g.y() + g.height() <= area.bottom
+
+
+@pytest.mark.parametrize("edge", [Edge.RIGHT, Edge.BOTTOM])
+def test_expanded_pop_up_does_not_shrink_in_a_quiet_month(desk, qtbot, edge):  # noqa: F811
+    flyout = open_calendar(desk, 20, edge=edge)
+    press(qtbot, flyout, buttons(flyout.drawing)[0])
+    expanded_to = flyout.geometry()
+    arrow = next(s for s in flyout.drawing.spots if s.action == 12 and type(s.action) is int)
+    pointer = press(qtbot, flyout, arrow)
+    assert flyout.month == MONTH.move(12)
+    for kind in Kind:  # the events of those months have been read: there are none
+        desk.calendar.feeds[kind]._events = column(month=MONTH.move(12), kind=kind).events
+    desk.controller.events_changed()
+    assert "No events" in texts(flyout.drawing)
+    assert flyout.geometry() == expanded_to
+    assert flyout.geometry().contains(pointer)
+
+
+def test_height_that_is_kept_never_passes_the_room():
+    usual = draw(busy(4))
+    assert draw_months(MONTH, TODAY, TODAY, (busy(4),), ANYWHERE, least=900).height == 900
+    room = (1000, usual.height + 100)
+    assert draw_months(MONTH, TODAY, TODAY, (busy(4),), room, least=900).height == room[1]
+
+
+def test_next_opening_is_of_the_usual_size(desk, qtbot):  # noqa: F811
+    flyout = open_calendar(desk)
+    before = flyout.height()
+    click(qtbot, flyout, Rows(12))
+    assert flyout.height() > before
+    desk.controller.hide_flyout()
+    desk.controller.show_flyout(GadgetId.CALENDAR)
+    assert flyout.height() == before
+    assert buttons(flyout.drawing)
+
+
+def test_double_click_on_show_all_opens_nothing(desk, qtbot):  # noqa: F811
+    flyout = open_calendar(desk)
+    spot = buttons(flyout.drawing)[0]
+    at = QPoint(round((spot.x + 2) * flyout.scale), round((spot.y + 2) * flyout.scale))
+    qtbot.mouseClick(flyout, Qt.MouseButton.LeftButton, pos=at)
+    under = next(s for s in flyout.drawing.spots if s.contains(at.x() / flyout.scale, at.y() / flyout.scale))
+    assert isinstance(under.action, OpenIn)  # what the second click hits
+    qtbot.mouseDClick(flyout, Qt.MouseButton.LeftButton, pos=at)
+    qtbot.mouseRelease(flyout, Qt.MouseButton.LeftButton, pos=at)
+    desk.calendar._opening and desk.calendar._opening.join(10)
+    assert (desk.opened, desk.days) == ([], [])
 
 
 # --- reading in the background ----------------------------------------------------------------

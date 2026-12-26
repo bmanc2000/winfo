@@ -9,7 +9,7 @@ from PySide6.QtCore import QPointF, Qt, Signal
 from sys_stat_widgets.claude.details import Details as ClaudeDetails
 from sys_stat_widgets.month import Month
 from sys_stat_widgets.ui.claude_tables import draw_claude_details
-from sys_stat_widgets.ui.designs.base import Drawing, OpenIn, Pin, Span, Spot, paint
+from sys_stat_widgets.ui.designs.base import Drawing, OpenIn, Pin, Rows, Span, Spot, paint
 from sys_stat_widgets.ui.glass import GlassWindow
 from sys_stat_widgets.ui.months import draw_months
 from sys_stat_widgets.ui.painting import painting
@@ -37,6 +37,7 @@ class Flyout(GlassWindow):
     minutes_chosen = Signal(int)  # for the graphs
     pin_toggled = Signal(str)  # the name of a program
     month_turned = Signal(object)  # the Month now in the middle, by the user
+    resized = Signal()  # by the user, so that it has to be placed again
 
     def __init__(self) -> None:
         super().__init__("sys-stat-widgets details", shadow=True)
@@ -48,6 +49,7 @@ class Flyout(GlassWindow):
         self._today = date.min
         self._day: date | None = None  # last under the pointer; None: today
         self._columns: tuple[Column, ...] = ()
+        self._rows = 0  # events of each calendar asked for; 0: the usual few
         self._under_pointer: Spot | None = None
         self._turned = 0
         self._second_click = False
@@ -72,6 +74,7 @@ class Flyout(GlassWindow):
     def clear(self) -> None:
         """Forget what was shown: nothing is worked out for a flyout that is closed."""
         self.month = self._graphs = self._day = None
+        self._rows = 0
         self._columns = ()
         self.drawing = Drawing(1, 1, ())  # which could hold events
 
@@ -83,9 +86,9 @@ class Flyout(GlassWindow):
 
     def _draw_again(self) -> None:
         if self.month is not None:
-            draw = draw_months(
-                self.month, self._today, self._chosen_day(), self._columns, self.room, self._under_pointer
-            )
+            day, under = self._chosen_day(), self._under_pointer
+            least = self.drawing.height if self._rows else 0  # once taller, it does not shrink under the pointer
+            draw = draw_months(self.month, self._today, day, self._columns, self.room, under, self._rows, least)
             self._set_drawing(draw)
         elif self._graphs is not None:
             self._set_drawing(self._graphs(self._under_pointer))
@@ -160,6 +163,10 @@ class Flyout(GlassWindow):
         elif isinstance(action, date | OpenIn):
             if not self._second_click:  # a double-click opens one page; on an arrow it turns two months
                 (self.event_clicked if isinstance(action, OpenIn) else self.day_clicked).emit(action)
+        elif isinstance(action, Rows):
+            self._rows = max(self._rows, action.count)
+            self._draw_again()
+            self.resized.emit()
         else:
             self.turn(action)
 

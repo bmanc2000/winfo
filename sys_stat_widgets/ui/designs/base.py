@@ -143,6 +143,13 @@ class OpenIn:
 
 
 @dataclass(frozen=True, slots=True)
+class Rows:
+    """The action that makes room for this many events of each calendar."""
+
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
 class Pin:
     """The action that pins a program to the lists, or unpins it."""
 
@@ -157,7 +164,7 @@ class Spot:
     y: float
     width: float
     height: float
-    action: int | date | Span | OpenIn | Pin  # months to move, 0 for the current month; or a day to open
+    action: int | date | Span | OpenIn | Pin | Rows  # months to move, 0 for the current month; or a day to open
 
     def contains(self, x: float, y: float) -> bool:
         return self.x <= x < self.x + self.width and self.y <= y < self.y + self.height

@@ -91,7 +91,7 @@ With a uv older than 0.9, write `uv tool run uv@latest` in place of `uv` in the 
 - **Calendar:** point at it for three months. Arrows or the wheel change the month, clicking its name returns to today, clicking
   a day opens it in Google Calendar or Outlook. Events of the day come from Google Calendar, once
   [you connect it](sys_stat_widgets/google-calendar-setup.md), and from Outlook: by [a link](#outlook-calendar-by-a-link), or from classic
-  Outlook if it is open on this PC.
+  Outlook if it is open on this PC. *Show all* lists the rest of a busy day in the pop-up.
 - **Tray icon:** a click hides or shows the strip. Its menu has settings, start at login and quit.
 - The strip hides while an app is full screen on its display. A click on the tray icon shows it anyway.
 

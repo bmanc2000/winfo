@@ -181,6 +181,13 @@ and the steps were rewritten for it. What is still to be confirmed is in [TODO.m
   - The first run of the release workflow stopped at a test, before anything was published: the installer could stop halfway if
     a program ended while it was looked at. Fixed with a test; an independent review found nothing serious
 
+- [x] 55. **All events of a day** (asked for by the user on 2026-12-26): a *Show all* button in the calendar pop-up's "N more" row
+  makes the pop-up taller, never beyond the display, until it closes
+- [x] Independent review of step 55 (3 findings, all of the pop-up leaving the pointer and so closing; all fixed, each with a test)
+  1. Beside a flat floating strip the taller pop-up could flip from above the strip to below it
+  2. In months with fewer events, or when such months had been read, the expanded pop-up shrank
+  3. Beside an upright strip the taller pop-up could reach the toolbar and move sideways, away from it
+
 ### Agreed between the parts
 
 - **Group** is the user's word; in code and in the file it stays `StripConfig` and `[[strips]]`, with a new `name: str = ""`. A

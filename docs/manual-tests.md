@@ -89,6 +89,8 @@ What the automated tests can't see, because it needs a real desktop, mouse or se
 - [ ] After *Unpublish* in Outlook the pop-up says "Link no longer works" within 15 minutes, and settings say why.
 - [ ] With Outlook closed the pop-up says so, and sys-stat-widgets does not start it. With a question open in Outlook, sys-stat-widgets goes on working.
 - [ ] Left on overnight, and after sleep, today is marked correctly.
+- [ ] A day with more events than are listed: *Show all* makes the pop-up taller, on the display on every edge, and it stays open
+      under the pointer. A double-click on it opens nothing. The next opening is of the usual size.
 
 Links to a day in Outlook on the web are not documented by Microsoft, so they can stop working. They then open the calendar at
 today. The new Outlook has no way to be shown a day at all; sys-stat-widgets opens the web instead.
