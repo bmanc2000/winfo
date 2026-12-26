@@ -428,19 +428,43 @@ def flyout_room(strip: Rect, work: Rect, vertical: bool) -> tuple[int, int]:
     return whole[0], max(strip.y - work.y, work.bottom - strip.bottom) - taken
 
 
-def place_flyout(gadget: Rect, width: int, height: int, toolbar: Rect, work: Rect, vertical: bool) -> Rect:
-    """Beside the gadget, further away where it would otherwise cover the toolbar."""
+def place_flyout(
+    gadget: Rect,
+    width: int,
+    height: int,
+    toolbar: Rect,
+    work: Rect,
+    vertical: bool,
+    *,
+    strip: Rect | None = None,
+    gap: int | None = None,
+) -> Rect:
+    """Beside the gadget, further away where it would otherwise cover the toolbar, or ``gap`` away if that is given.
 
-    def beside(gap: int) -> Rect:
-        if vertical:
-            x, y = gadget.x - width - gap, gadget.y
-            if x < work.x + _FLYOUT_MARGIN:
-                x = gadget.right + gap
-        else:
-            x, y = gadget.x, gadget.y - height - gap
-            if y < work.y + _FLYOUT_MARGIN:
-                y = gadget.bottom + gap
-        return keep_inside(Rect(x, y, width, height), work, _FLYOUT_MARGIN)
+    With ``strip`` a flat strip's flyout opens where there is more room, as ``flyout_room`` counts it, and not wherever
+    this height fits: so it stays on its side when it grows.
+    """
+    if gap is None:
+        gap = flyout_gap(gadget, width, height, toolbar, work, vertical, strip=strip)
+    return _beside(gadget, width, height, work, vertical, strip, gap)
 
-    near = beside(_FLYOUT_GAP)
-    return beside(_FLYOUT_GAP_PAST_TOOLBAR) if near.overlaps(toolbar) else near
+
+def flyout_gap(
+    gadget: Rect, width: int, height: int, toolbar: Rect, work: Rect, vertical: bool, *, strip: Rect | None = None
+) -> int:
+    """How far from its gadget a flyout of this size goes, so as not to cover the toolbar."""
+    near = _beside(gadget, width, height, work, vertical, strip, _FLYOUT_GAP)
+    return _FLYOUT_GAP_PAST_TOOLBAR if near.overlaps(toolbar) else _FLYOUT_GAP
+
+
+def _beside(gadget: Rect, width: int, height: int, work: Rect, vertical: bool, strip: Rect | None, gap: int) -> Rect:
+    if vertical:
+        x, y = gadget.x - width - gap, gadget.y
+        if x < work.x + _FLYOUT_MARGIN:
+            x = gadget.right + gap
+    else:
+        above = gadget.y - height - gap >= work.y + _FLYOUT_MARGIN
+        if strip is not None:
+            above = strip.y - work.y >= work.bottom - strip.bottom
+        x, y = gadget.x, gadget.y - height - gap if above else gadget.bottom + gap
+    return keep_inside(Rect(x, y, width, height), work, _FLYOUT_MARGIN)

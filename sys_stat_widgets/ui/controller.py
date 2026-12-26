@@ -76,6 +76,7 @@ class StripController(QObject):
         self._view: View | None = None
         self._gadget: GadgetId | None = None  # the one the flyout is about
         self._zone = ""  # and the part of it
+        self._flyout_gap: int | None = None  # of the calendar's flyout, from when it opened
         self._processes_wanted = self._gpu_wanted = False
         self._places = places or Places(displays, appbars, self)
         self.strip = Strip(self._places)
@@ -115,6 +116,7 @@ class StripController(QObject):
         self.flyout.pin_toggled.connect(self.pin_toggled)
         self.flyout.month_turned.connect(self._month_turned_in_flyout)
         self.flyout.minutes_chosen.connect(self._choose_minutes)
+        self.flyout.resized.connect(self._place_flyout)
 
     def _timer(self, delay: int, action: Callable[[], None]) -> QTimer:
         timer = QTimer(self)
@@ -357,9 +359,13 @@ class StripController(QObject):
         place.translate(self.strip.pos())
         anchor = Rect(place.x(), place.y(), place.width(), place.height())
         size = self.flyout.size()
-        rect = placement.place_flyout(
-            anchor, size.width(), size.height(), self._toolbar_rect(display), display.work, self.strip.vertical
-        )
+        about = anchor, size.width(), size.height(), self._toolbar_rect(display), display.work, self.strip.vertical
+        strip = None
+        if self._gadget is GadgetId.CALENDAR:  # it grows when asked to, and must not move from under the pointer then
+            strip = _rect(self.strip)
+            if self._flyout_gap is None:
+                self._flyout_gap = placement.flyout_gap(*about, strip=strip)
+        rect = placement.place_flyout(*about, strip=strip, gap=self._flyout_gap)
         if (rect.x, rect.y) != self.flyout.pos().toTuple():
             _move(self.flyout, rect)
 
@@ -428,6 +434,7 @@ class StripController(QObject):
         if self._gadget is GadgetId.CALENDAR:  # another group's can be open
             self._calendar.rest()
         self._gadget, self._zone = None, ""
+        self._flyout_gap = None
         self.flyout.hide()
         self.flyout.clear()
         self._ask_for_readings()

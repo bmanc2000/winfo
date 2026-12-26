@@ -61,7 +61,9 @@ In Sliver, clicking the compact month opens the current month.
 
 **Events:** below the months there is a column for each connected calendar, by name and with a badge: Google Calendar a green
 circle, Outlook a blue square. The same marks show which days have events. The list is for the day last pointed at, today at
-first, with up to four events of each calendar; clicking one opens its day in that calendar. With no calendar connected there
+first, with up to four events of each calendar (three where it is narrow); clicking one opens its day in that calendar. Where a
+day has more, *Show all* beside "N more in ..." makes the pop-up taller until it closes, to list them all, or as many as fit on
+the display (the button then says *Show more*); it does not get scaled down for this. With no calendar connected there
 is no such part. A calendar that can't be read keeps what was read last and says how old that is.
 
 **Events from Google Calendar** come from one Google account, after the user connects it in settings. That takes an

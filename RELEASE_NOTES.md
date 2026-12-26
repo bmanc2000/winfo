@@ -1,4 +1,11 @@
-# 1.0.3-dev0
+# 1.0.3
+
+## Added
+- Calendar pop-up: where a day has more events than are listed, *Show all* makes the pop-up taller and lists them there. It never
+  grows past the display; where not all of them fit, the button says *Show more*
+
+## Changed
+- The calendar pop-up of a flat floating group opens above or below it, wherever there is more room, so that it can grow there
 
 # 1.0.2
 
