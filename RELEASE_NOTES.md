@@ -1,4 +1,4 @@
-# 1.0.3-dev0
+# 1.0.3
 
 ## Added
 - Calendar pop-up: where a day has more events than are listed, *Show all* makes the pop-up taller and lists them there. It never

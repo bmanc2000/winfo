@@ -187,6 +187,7 @@ and the steps were rewritten for it. What is still to be confirmed is in [TODO.m
   1. Beside a flat floating strip the taller pop-up could flip from above the strip to below it
   2. In months with fewer events, or when such months had been read, the expanded pop-up shrank
   3. Beside an upright strip the taller pop-up could reach the toolbar and move sideways, away from it
+- [x] Release 1.0.3
 
 ### Agreed between the parts
 
